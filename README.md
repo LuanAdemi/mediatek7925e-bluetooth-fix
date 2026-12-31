@@ -62,6 +62,18 @@ sudo ./mediatek_fix.sh --apply
 
 Restart your PC (in some cases a full power cycle is needed)
 
+If Bluetooth still does not work, newer `gvfs` MTP/gPhoto2 volume monitors may be ignoring the udev tags even after this fix (see below). As a stronger, opt-in step you can also disable those monitors:
+
+```bash
+sudo ./mediatek_fix.sh --apply --disable-gvfs-monitors
+```
+
+**Warning:** while the monitors are disabled, *no* MTP/PTP device (Android phone, camera, e-reader) can be mounted by your desktop. Re-enable them any time with `sudo ./mediatek_fix.sh --undo --disable-gvfs-monitors`.
+
+### If Bluetooth still fails: gvfs monitors
+
+On some distros/versions (reported on Fedora 43 and Arch/EndeavourOS, see issues #1 and #2) `gvfs-mtp-volume-monitor` and `gvfs-gphoto2-volume-monitor` no longer honour the udev environment and keep claiming the card as a media device even with the hwdb entries commented out. The script prints a warning at the end if the `ID_MTP_DEVICE`/`ID_GPHOTO2` tags are still present on the live device after updating the hwdb. In that case, re-run with `--disable-gvfs-monitors` as above. The script looks for the monitors in both `/usr/libexec` (Fedora/Debian) and `/usr/lib` (Arch), disables them with `chmod -x`, and stops any already-running copies.
+
 ### Manual Installation
 
 See [here](https://github.com/LuanAdemi/mediatek7925e-bluetooth-fix/issues/1#issuecomment-3516650391)
@@ -72,6 +84,12 @@ To remove the fix:
 
 ```bash
 sudo ./mediatek_fix.sh --undo
+```
+
+If you also applied `--disable-gvfs-monitors`, restore the monitors with:
+
+```bash
+sudo ./mediatek_fix.sh --undo --disable-gvfs-monitors
 ```
 
 Then unplug/replug the device or reboot.
