@@ -23,8 +23,16 @@ ACTION=""
 DISABLE_MONITORS=0
 for arg in "$@"; do
     case "$arg" in
-        --apply) ACTION="apply" ;;
-        --undo) ACTION="undo" ;;
+        --apply|--undo)
+            # --apply and --undo are mutually exclusive; reject both
+            # instead of silently letting the last one win.
+            new_action="${arg#--}"
+            if [[ -n "$ACTION" && "$ACTION" != "$new_action" ]]; then
+                echo -e "${RED}Error: --apply and --undo cannot be combined${NC}"
+                exit 1
+            fi
+            ACTION="$new_action"
+            ;;
         --disable-gvfs-monitors) DISABLE_MONITORS=1 ;;
         *)
             echo -e "${YELLOW}Usage:${NC} $0 --apply [--disable-gvfs-monitors]   # Apply fix"
@@ -115,6 +123,10 @@ disable_monitors() {
     local found=0 mon
     while IFS= read -r mon; do
         found=1
+        # Record the original mode so --undo restores it exactly instead
+        # of a blanket chmod +x; the sidecar sits next to the monitor and
+        # is removed again on undo.
+        stat -c '%a' "$mon" > "$mon.mediatek-fix-mode" 2>/dev/null || true
         chmod -x "$mon"
         echo "Disabled $mon (re-enable with: $0 --undo --disable-gvfs-monitors)"
     done < <(find_monitors)
@@ -130,9 +142,23 @@ disable_monitors() {
 }
 
 enable_monitors() {
-    local mon
+    local mon mode_file mode
     while IFS= read -r mon; do
-        chmod +x "$mon"
+        mode_file="$mon.mediatek-fix-mode"
+        mode=""
+        if [[ -f "$mode_file" ]]; then
+            mode="$(cat "$mode_file" 2>/dev/null)"
+        fi
+        case "$mode" in
+            ''|*[!0-9]*)
+                # No (or corrupt) saved mode: fall back to adding execute.
+                chmod +x "$mon"
+                ;;
+            *)
+                chmod "$mode" "$mon"
+                ;;
+        esac
+        rm -f "$mode_file"
         echo "Re-enabled $mon"
     done < <(find_monitors)
 }
